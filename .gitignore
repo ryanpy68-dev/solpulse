@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+*-private/
+*wallet*.json
+*wallet*.txt
+*secret*
+*keypair*.json
+*seed-backup*
+*.log
+*.mp4
+*.webm
+.DS_Store
+Thumbs.db
