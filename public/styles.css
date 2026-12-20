@@ -416,12 +416,100 @@ code {
   color: #bae6fd;
 }
 
+.alert-warn {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.11);
+  color: #fde68a;
+}
+
 .diag-box {
   border-left: 3px solid var(--danger);
   background: rgba(239, 68, 68, 0.09);
   padding: 0.75rem 0.95rem;
   border-radius: 8px;
   margin-bottom: 0.65rem;
+}
+
+.diag-box-idl {
+  border-left-color: var(--mint);
+  background: rgba(20, 241, 149, 0.08);
+}
+
+.idl-textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pill-group {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.snippet-tier-btn.active {
+  border-color: var(--purple);
+  background: rgba(153, 69, 255, 0.25);
+  color: var(--text);
+}
+
+.code-box {
+  margin: 0;
+  background: #080b12;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.85rem 1rem;
+  font-family: var(--mono);
+  font-size: 0.83rem;
+  color: #a7f3d0;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.flame-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.flame-row {
+  background: #0b101b;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+}
+
+.flame-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+  margin-bottom: 0.35rem;
+}
+
+.flame-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #141c2e;
+  overflow: hidden;
+}
+
+.flame-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--purple), var(--mint));
+}
+
+.flame-bar-err {
+  background: linear-gradient(90deg, #ef4444, #f59e0b);
 }
 
 .log-list {

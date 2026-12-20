@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SolPulse — Solana Devnet Debugger, RPC Benchmarker &amp; Priority Fee Estimator</title>
+  <title>SolPulse Pro — Solana RPC Benchmarker, Dry-Run Simulator &amp; IDL Debugger</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,8 +13,8 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">⚡</div>
         <div>
-          <h1>SolPulse <span class="badge badge-accent">v1.0</span></h1>
-          <p class="subtitle">Solana RPC Benchmarker, Priority Fee Estimator &amp; Transaction Debugger</p>
+          <h1>SolPulse <span class="badge badge-accent">v1.1 Pro</span></h1>
+          <p class="subtitle">Solana RPC Benchmarker, Dry-Run CU Simulator &amp; Anchor IDL Debugger</p>
         </div>
       </div>
 
@@ -32,16 +33,19 @@
 
     <nav class="tab-bar" role="tablist" aria-label="SolPulse Views">
       <button class="tab-btn active" data-tab="pulse" role="tab" aria-selected="true">
-        1. RPC &amp; Priority Fee Pulse
+        1. RPC &amp; Fee Pulse
       </button>
       <button class="tab-btn" data-tab="tx" role="tab" aria-selected="false">
-        2. Transaction Debugger
+        2. Tx &amp; IDL Debugger
+      </button>
+      <button class="tab-btn" data-tab="simulator" role="tab" aria-selected="false">
+        3. Dry-Run Simulator
       </button>
       <button class="tab-btn" data-tab="account" role="tab" aria-selected="false">
-        3. Wallet &amp; Token Inspector
+        4. Wallet Inspector
       </button>
       <button class="tab-btn" data-tab="sandbox" role="tab" aria-selected="false">
-        4. Devnet Sandbox Test
+        5. Devnet Sandbox
       </button>
     </nav>
 
@@ -60,12 +64,41 @@
           <div class="card skeleton">Loading RPC endpoints...</div>
         </div>
 
+        <div class="card section-gap">
+          <div class="card-title-row">
+            <div>
+              <h3>Custom RPC 3-Probe Benchmarker</h3>
+              <p class="muted">Measure median p50 latency, jitter, and slot lag against any Solana RPC (Lantern local node, Helius, QuickNode).</p>
+            </div>
+          </div>
+          <form id="custom-rpc-form" class="search-bar" style="margin-top:0.75rem;margin-bottom:0.5rem;">
+            <input
+              id="custom-rpc-input"
+              type="url"
+              class="text-input mono"
+              value="https://api.devnet.solana.com"
+              placeholder="https://api.devnet.solana.com or http://127.0.0.1:8899 (Lantern / Helius / Custom RPC)"
+              autocomplete="off"
+            />
+            <button id="btn-bench-custom" type="submit" class="btn btn-primary">Benchmark RPC</button>
+          </form>
+          <div id="custom-rpc-result" class="hidden"></div>
+        </div>
+
         <div class="panel-header section-gap">
           <div>
             <h2>Priority Fee Percentiles (<span id="fee-network-label">DEVNET</span>)</h2>
-            <p class="muted">Scoped to active local fee markets on Mainnet (e.g., USDC) to avoid unscoped 0s and outlier average skew.</p>
+            <p class="muted">Scope to active local fee markets on Mainnet (e.g., USDC) to avoid unscoped 0s and outlier average skew.</p>
           </div>
           <div class="topbar-controls">
+            <label class="control-group" for="fee-scope-select">
+              <span class="control-label">Fee Scope</span>
+              <select id="fee-scope-select" class="select-input">
+                <option value="global">All Slots (Global Min)</option>
+                <option value="usdc">USDC Local Fee Market</option>
+                <option value="token">SPL Token Program</option>
+              </select>
+            </label>
             <span id="fee-scope-badge" class="badge badge-accent">Scope: --</span>
             <span id="fee-meta-badge" class="badge">Samples: --</span>
           </div>
@@ -74,6 +107,8 @@
         <div id="fee-percentiles" class="stat-grid">
           <div class="card skeleton">Loading priority fee percentiles...</div>
         </div>
+
+        <div id="fee-skew-banner" class="alert alert-warn hidden section-gap"></div>
 
         <div class="card section-gap">
           <div class="card-title-row">
@@ -98,14 +133,32 @@
             </table>
           </div>
         </div>
+
+        <div class="card section-gap">
+          <div class="card-title-row">
+            <div>
+              <h3>Ready-to-Paste <code>@solana/web3.js</code> Priority Fee Code</h3>
+              <p class="muted">Auto-generated from live percentiles so you never hardcode stale gas prices.</p>
+            </div>
+            <div class="topbar-controls">
+              <div class="pill-group" id="fee-snippet-tier-group">
+                <button type="button" class="btn btn-ghost snippet-tier-btn active" data-tier="p50">p50</button>
+                <button type="button" class="btn btn-ghost snippet-tier-btn" data-tier="p75">p75</button>
+                <button type="button" class="btn btn-ghost snippet-tier-btn" data-tier="p90">p90</button>
+              </div>
+              <button id="btn-copy-fee-snippet" type="button" class="btn btn-accent">Copy Code</button>
+            </div>
+          </div>
+          <pre id="fee-snippet-code" class="code-box">// Waiting for live priority fee data...</pre>
+        </div>
       </section>
 
-      <!-- TAB 2: TRANSACTION DEBUGGER -->
+      <!-- TAB 2: TRANSACTION & ANCHOR IDL DEBUGGER -->
       <section id="tab-tx" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h2>Transaction &amp; Program Log Debugger</h2>
-            <p class="muted">Decodes legacy, v0 &amp; v1 transactions (<code>maxSupportedTransactionVersion: 1</code>), SOL deltas, CU usage, and failure diagnostics.</p>
+            <h2>Transaction, CPI Flame &amp; Anchor IDL Debugger</h2>
+            <p class="muted">Decodes legacy, v0 &amp; v1 transactions (<code>maxSupportedTransactionVersion: 1</code>), CPI call-tree CU breakdown, and Rust Anchor errors.</p>
           </div>
           <div class="topbar-controls">
             <button id="btn-demo-error-tx" class="btn btn-ghost">Demo Error Logs</button>
@@ -124,11 +177,73 @@
           <button type="submit" class="btn btn-primary">Inspect Tx</button>
         </form>
 
+        <div class="card" style="margin-bottom:1rem;">
+          <div class="card-title-row">
+            <div>
+              <h3>Anchor IDL Custom Error Resolver <span class="badge">Optional</span></h3>
+              <p class="muted">Paste any Anchor IDL JSON to map <code>custom program error: 0x...</code> codes (&ge; 6000) directly to Rust error names.</p>
+            </div>
+            <div class="topbar-controls">
+              <button id="btn-load-sample-idl" type="button" class="btn btn-ghost">Load Sample Anchor IDL</button>
+              <button id="btn-apply-idl" type="button" class="btn btn-primary">Apply IDL to Logs</button>
+            </div>
+          </div>
+          <textarea
+            id="idl-input"
+            rows="3"
+            class="text-input mono idl-textarea"
+            placeholder='Paste Anchor IDL JSON here (e.g. {"name":"vault_router","errors":[{"code":6000,"name":"InsufficientCollateral","msg":"..."}]})'
+          ></textarea>
+          <div id="idl-status" class="muted" style="font-size:0.82rem;margin-top:0.35rem;"></div>
+        </div>
+
         <div id="tx-error" class="alert alert-error hidden"></div>
         <div id="tx-result" class="result-stack hidden"></div>
       </section>
 
-      <!-- TAB 3: WALLET & TOKEN INSPECTOR -->
+      <!-- TAB 3: DRY-RUN SIMULATOR -->
+      <section id="tab-simulator" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Pre-Send Dry-Run Simulator &amp; CU Optimizer</h2>
+            <p class="muted">Runs live <code>simulateTransaction</code> (<code>sigVerify: false</code>, <code>replaceRecentBlockhash: true</code>) before spending SOL — profiles exact CU usage and outputs an optimal <code>setComputeUnitLimit</code> snippet.</p>
+          </div>
+          <button id="btn-sim-devnet-demo" type="button" class="btn btn-accent">Simulate Live Devnet Tx (0 SOL)</button>
+        </div>
+
+        <div class="card" style="margin-bottom:1rem;">
+          <form id="sim-form">
+            <div class="search-bar" style="margin-bottom:0.65rem;">
+              <input
+                id="sim-memo-input"
+                type="text"
+                class="text-input mono"
+                value="SolPulse dry-run CU profiler check"
+                placeholder="Optional Memo text for 1-click Live Devnet Simulation..."
+                autocomplete="off"
+              />
+            </div>
+            <textarea
+              id="sim-b64-input"
+              rows="3"
+              class="text-input mono idl-textarea"
+              placeholder="Paste any Base64 serialized Solana transaction here, or click 'Simulate Live Devnet Tx (0 SOL)' above..."
+            ></textarea>
+            <div class="topbar-controls" style="margin-top:0.65rem;justify-content:flex-end;">
+              <button id="btn-sim-base64" type="submit" class="btn btn-primary">Simulate Base64 Tx</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="sim-error" class="alert alert-error hidden"></div>
+        <div id="sim-result" class="result-stack">
+          <div class="card">
+            <p class="muted">Click <strong>Simulate Live Devnet Tx (0 SOL)</strong> to build a real Memo + ComputeBudget transaction, dry-run it on Solana Devnet with zero funds spent, measure exact Compute Units consumed, and generate an optimized <code>@solana/web3.js</code> CU budget snippet.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: WALLET & TOKEN INSPECTOR -->
       <section id="tab-account" class="tab-panel">
         <div class="panel-header">
           <div>
@@ -153,25 +268,25 @@
         <div id="account-result" class="result-stack hidden"></div>
       </section>
 
-      <!-- TAB 4: DEVNET SANDBOX -->
+      <!-- TAB 5: DEVNET SANDBOX -->
       <section id="tab-sandbox" class="tab-panel">
         <div class="panel-header">
           <div>
             <h2>Devnet Ephemeral Sandbox Test</h2>
-            <p class="muted">Creates a disposable in-memory keypair (never touches your saved wallet), tests Devnet faucet airdrop, and gracefully falls back to live Devnet block inspection if rate-limited.</p>
+            <p class="muted">Creates a disposable in-memory keypair (never touches your saved wallet), checks Devnet RPC faucet status, and falls back to live Devnet block decoding if closed/rate-limited.</p>
           </div>
           <button id="btn-run-sandbox" class="btn btn-accent">Run Live Devnet Sandbox</button>
         </div>
 
         <div id="sandbox-error" class="alert alert-error hidden"></div>
         <div id="sandbox-result" class="card">
-          <p class="muted">Click <strong>Run Live Devnet Sandbox</strong> to verify Devnet RPC connectivity, ephemeral keypair generation, airdrop behavior, and live transaction log decoding.</p>
+          <p class="muted">Click <strong>Run Live Devnet Sandbox</strong> to verify Devnet RPC connectivity, ephemeral keypair generation, faucet fallback behavior, and live transaction log decoding.</p>
         </div>
       </section>
     </main>
 
     <footer class="footer">
-      <span>SolPulse · Solana RPC &amp; Transaction Debugger</span>
+      <span>SolPulse v1.1 · Solana RPC, Simulator &amp; Anchor IDL Debugger</span>
       <span class="mono" id="footer-wallet-note">Read-only JSON-RPC diagnostics</span>
     </footer>
   </div>

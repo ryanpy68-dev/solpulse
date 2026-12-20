@@ -1,24 +1,15 @@
 # SolPulse
 
-Lightweight local CLI and web dashboard for benchmarking Solana RPC clusters, estimating local-fee-market priority fees, and debugging legacy/v0/v1 transactions.
+Local CLI and web developer toolkit for benchmarking Solana RPC clusters, simulating transactions before sending (Compute Unit optimization), estimating local-fee-market priority fees, and decoding legacy/v0/v1 transactions with Anchor IDL error resolution.
 
 Built by [Ryan Dev](https://github.com/ryanpy68-dev) in Ho Chi Minh City for Superteam Vietnam Build Station: Winter Challenge.
 
-## Why I Built This
+## What Makes SolPulse Different
 
-Three small annoyances kept slowing down my local Solana Devnet/Mainnet checks:
-
-1. Calling `getRecentPrioritizationFees` without an account filter returns `0` across all 150 slots even on Mainnet. SolPulse scopes Mainnet queries to hot writable accounts (defaulting to USDC) and reports `p25 / p50 / p75 / p90` percentiles alongside the raw mean so single-slot spikes do not skew estimates.
-2. Live Devnet blocks already include version `1` transactions alongside `0` and `legacy`. Querying `getBlock` or `getTransaction` with `maxSupportedTransactionVersion: 0` fails with `-32015`, so SolPulse requests `maxSupportedTransactionVersion: 1` and resolves v0 `loadedAddresses` from lookup tables for accurate SOL balance deltas.
-3. Public Devnet RPC `requestAirdrop` currently returns HTTP `410` (closed). Sandbox mode creates an ephemeral in-memory keypair and falls back cleanly to decoding a live confirmed Devnet block transaction instead of crashing demos.
-
-## Features
-
-- **RPC Latency & TPS Benchmark:** Checks `getSlot`, `getEpochInfo`, and `getRecentPerformanceSamples` across Devnet, Testnet, and Mainnet-Beta.
-- **Priority Fee Percentile Estimator:** Computes `min / p25 / p50 / p75 / p90 / max` and naive mean in `microLamports/CU`, mapped to `200k`, `400k`, and `1.4M` Compute Unit tiers in SOL.
-- **Transaction & Program Log Debugger:** Parses `getTransaction` (`jsonParsed`, `maxSupportedTransactionVersion: 1`), calculates per-account SOL deltas, and highlights common failures (`insufficient lamports`, Anchor `0x...` custom errors, CU limit exceeded, expired blockhash) with EN/VI fix hints.
-- **Read-Only Wallet & Token Inspector:** Displays SOL balance, SPL Token & Token-2022 balances, and clickable recent signatures.
-- **Zero External Frontend Dependencies:** Plain Node.js HTTP server (`src/server.js`) and static HTML/CSS/JS dashboard (`public/`).
+1. **Pre-Send Dry-Run Simulator & CU Optimizer:** Runs live `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`) with zero SOL spent, profiles exact Compute Units consumed across nested CPI calls, and generates a ready-to-paste `@solana/web3.js` `ComputeBudgetProgram.setComputeUnitLimit` snippet (+15% headroom) — often cutting reserved CU by 80–90% vs the 200,000 default.
+2. **Mainnet Local Fee Market Comparison (Before/After):** Unscoped `getRecentPrioritizationFees` returns `0` across all 150 slots even on Mainnet. SolPulse scopes queries to active writable accounts (USDC, SPL Token, or custom addresses), flags outlier skew when the naive mean is multiples above `p50`, and generates `setComputeUnitPrice` snippets for `p50 / p75 / p90`.
+3. **CPI Call-Tree Flame Breakdown & Anchor IDL Error Resolver:** Visualizes per-program CU share across CPI depths `[1] -> [2] -> [3]`, maps Anchor `custom program error: 0x...` hex codes directly to exact Rust error names and messages from any Anchor IDL JSON, exports Markdown bug reports, and links directly to Solscan.
+4. **Custom 3-Probe RPC Benchmarker:** Measures `min / p50 / max` latency, jitter, and slot lag for any HTTP/HTTPS Solana RPC endpoint (including local Lantern nodes, Helius, or QuickNode).
 
 ## Quick Start
 
@@ -27,23 +18,28 @@ npm install
 npm test
 ```
 
-### CLI Usage
+### CLI Commands
 
 ```bash
 # Benchmark Devnet, Testnet, and Mainnet-Beta RPCs
 node src/cli.js health
 
+# Run a 3-probe latency, jitter & slot benchmark on any custom RPC URL
+node src/cli.js bench-url https://api.devnet.solana.com
+
 # Check priority fee percentiles (defaults to USDC local fee market on mainnet)
-node src/cli.js fees devnet
 node src/cli.js fees mainnet
 node src/cli.js fees mainnet global
 
-# Fetch and decode a recent confirmed transaction
+# Build & dry-run a live Devnet Memo + ComputeBudget transaction (0 SOL spent)
+node src/cli.js simulate-demo "hello devnet"
+
+# Fetch & decode a recent confirmed transaction (supports legacy, v0, and v1)
 node src/cli.js latest-tx devnet
 
-# Inspect a specific signature or wallet address
-node src/cli.js tx <SIGNATURE> devnet
+# Inspect any wallet or specific transaction
 node src/cli.js account <ADDRESS> devnet
+node src/cli.js tx <SIGNATURE> devnet
 
 # Run the ephemeral Devnet sandbox check
 node src/cli.js sandbox
@@ -53,34 +49,36 @@ node src/cli.js sandbox
 
 ```bash
 npm start
-# or run start-solpulse.bat on Windows
+# or double-click start-solpulse.bat on Windows
 ```
 
-Open `http://127.0.0.1:3456`. Optionally set `SOLPULSE_SAMPLE_ADDRESS=<PUBKEY>` before starting if you want a one-click wallet button prefilled in the Inspector tab.
+Open `http://127.0.0.1:3456`. Optionally set `SOLPULSE_SAMPLE_ADDRESS=<PUBKEY>` before starting to prefill a one-click wallet button in the Inspector tab.
 
-## Project Layout
+## Architecture
 
 ```text
 solpulse/
-├── public/
+├── src/
+│   ├── lib/
+│   │   ├── rpc-client.js      # JSON-RPC transport with 429/503 retry & backoff + validators
+│   │   ├── fee-estimator.js   # Local fee markets, percentiles, skew ratio & web3.js snippets
+│   │   ├── log-analyzer.js    # CPI call-tree, CU flame breakdown, Anchor IDL error resolver
+│   │   ├── tx-simulator.js    # Dry-run simulateTransaction & CU limit optimizer
+│   │   └── inspector.js       # Cluster/custom RPC benchmarks, account & v0/v1 tx decoding
+│   ├── solana-rpc.js          # Clean barrel re-exports
+│   ├── server.js              # Local HTTP server with security headers & graceful shutdown
+│   └── cli.js                 # Terminal CLI
+├── public/                    # Zero-dependency dark Pro DevTools UI
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
-├── src/
-│   ├── solana-rpc.js
-│   ├── server.js
-│   └── cli.js
 ├── test/
-│   └── solpulse.test.js
+│   ├── unit.test.js           # Deterministic offline unit tests
+│   └── integration.test.js    # Live Devnet/Mainnet HTTP API integration suite
 ├── package.json
 ├── start-solpulse.bat
 └── README.md
 ```
-
-## Next Steps
-
-- Load custom Anchor IDL JSON files to map `custom program error` hex codes (`>= 6000`) to exact Rust error variant names.
-- Support custom RPC URL comparison (Helius, QuickNode, Triton) side by side in the benchmark view.
 
 ## License
 
