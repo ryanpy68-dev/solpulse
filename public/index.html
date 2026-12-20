@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolPulse — Solana Devnet Debugger, RPC Benchmarker &amp; Priority Fee Estimator</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">⚡</div>
+        <div>
+          <h1>SolPulse <span class="badge badge-accent">v1.0</span></h1>
+          <p class="subtitle">Solana RPC Benchmarker, Priority Fee Estimator &amp; Transaction Debugger</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="control-group" for="network-select">
+          <span class="control-label">Cluster</span>
+          <select id="network-select" class="select-input">
+            <option value="devnet" selected>Devnet</option>
+            <option value="mainnet">Mainnet (Read-Only)</option>
+            <option value="testnet">Testnet</option>
+          </select>
+        </label>
+        <div id="api-status-pill" class="status-pill status-idle">Checking API...</div>
+      </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="SolPulse Views">
+      <button class="tab-btn active" data-tab="pulse" role="tab" aria-selected="true">
+        1. RPC &amp; Priority Fee Pulse
+      </button>
+      <button class="tab-btn" data-tab="tx" role="tab" aria-selected="false">
+        2. Transaction Debugger
+      </button>
+      <button class="tab-btn" data-tab="account" role="tab" aria-selected="false">
+        3. Wallet &amp; Token Inspector
+      </button>
+      <button class="tab-btn" data-tab="sandbox" role="tab" aria-selected="false">
+        4. Devnet Sandbox Test
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- TAB 1: RPC & PRIORITY FEES -->
+      <section id="tab-pulse" class="tab-panel active">
+        <div class="panel-header">
+          <div>
+            <h2>RPC Cluster Latency &amp; Live TPS</h2>
+            <p class="muted">Real-time health benchmark across Solana Devnet, Testnet, and Mainnet-Beta.</p>
+          </div>
+          <button id="btn-refresh-pulse" class="btn btn-primary">Refresh Pulse</button>
+        </div>
+
+        <div id="rpc-grid" class="rpc-grid">
+          <div class="card skeleton">Loading RPC endpoints...</div>
+        </div>
+
+        <div class="panel-header section-gap">
+          <div>
+            <h2>Priority Fee Percentiles (<span id="fee-network-label">DEVNET</span>)</h2>
+            <p class="muted">Scoped to active local fee markets on Mainnet (e.g., USDC) to avoid unscoped 0s and outlier average skew.</p>
+          </div>
+          <div class="topbar-controls">
+            <span id="fee-scope-badge" class="badge badge-accent">Scope: --</span>
+            <span id="fee-meta-badge" class="badge">Samples: --</span>
+          </div>
+        </div>
+
+        <div id="fee-percentiles" class="stat-grid">
+          <div class="card skeleton">Loading priority fee percentiles...</div>
+        </div>
+
+        <div class="card section-gap">
+          <div class="card-title-row">
+            <h3>Estimated Priority Cost by Compute Unit (CU) Tier</h3>
+            <span class="muted mono">Base signature fee: 5,000 lamports (0.000005 SOL)</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="fee-tiers-table">
+              <thead>
+                <tr>
+                  <th>Workload Tier</th>
+                  <th>Compute Units</th>
+                  <th>p25 (Economy)</th>
+                  <th>p50 (Standard)</th>
+                  <th>p75 (Fast)</th>
+                  <th>p90 (Turbo)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="muted">Waiting for data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: TRANSACTION DEBUGGER -->
+      <section id="tab-tx" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Transaction &amp; Program Log Debugger</h2>
+            <p class="muted">Decodes legacy, v0 &amp; v1 transactions (<code>maxSupportedTransactionVersion: 1</code>), SOL deltas, CU usage, and failure diagnostics.</p>
+          </div>
+          <div class="topbar-controls">
+            <button id="btn-demo-error-tx" class="btn btn-ghost">Demo Error Logs</button>
+            <button id="btn-load-latest-tx" class="btn btn-accent">Load Live Tx</button>
+          </div>
+        </div>
+
+        <form id="tx-form" class="search-bar">
+          <input
+            id="tx-input"
+            type="text"
+            class="text-input mono"
+            placeholder="Paste a Solana transaction signature (Base58) or click 'Load Live Tx'..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary">Inspect Tx</button>
+        </form>
+
+        <div id="tx-error" class="alert alert-error hidden"></div>
+        <div id="tx-result" class="result-stack hidden"></div>
+      </section>
+
+      <!-- TAB 3: WALLET & TOKEN INSPECTOR -->
+      <section id="tab-account" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Wallet &amp; SPL Token Inspector</h2>
+            <p class="muted">Inspect SOL balance, SPL &amp; Token-2022 balances, owner program, and clickable recent transactions.</p>
+          </div>
+          <button id="btn-inspect-my-wallet" class="btn btn-accent hidden">Inspect My Wallet</button>
+        </div>
+
+        <form id="account-form" class="search-bar">
+          <input
+            id="account-input"
+            type="text"
+            class="text-input mono"
+            placeholder="Enter Solana public wallet or program address (Base58)..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary">Inspect Address</button>
+        </form>
+
+        <div id="account-error" class="alert alert-error hidden"></div>
+        <div id="account-result" class="result-stack hidden"></div>
+      </section>
+
+      <!-- TAB 4: DEVNET SANDBOX -->
+      <section id="tab-sandbox" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Devnet Ephemeral Sandbox Test</h2>
+            <p class="muted">Creates a disposable in-memory keypair (never touches your saved wallet), tests Devnet faucet airdrop, and gracefully falls back to live Devnet block inspection if rate-limited.</p>
+          </div>
+          <button id="btn-run-sandbox" class="btn btn-accent">Run Live Devnet Sandbox</button>
+        </div>
+
+        <div id="sandbox-error" class="alert alert-error hidden"></div>
+        <div id="sandbox-result" class="card">
+          <p class="muted">Click <strong>Run Live Devnet Sandbox</strong> to verify Devnet RPC connectivity, ephemeral keypair generation, airdrop behavior, and live transaction log decoding.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>SolPulse · Solana RPC &amp; Transaction Debugger</span>
+      <span class="mono" id="footer-wallet-note">Read-only JSON-RPC diagnostics</span>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
