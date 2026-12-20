@@ -1,5 +1,7 @@
 import {
+  benchmarkCustomRpc,
   benchmarkRpcs,
+  buildAndSimulateDevnetDemo,
   estimatePriorityFees,
   getLatestSampleTransaction,
   inspectAccount,
@@ -10,16 +12,18 @@ import { startServer } from './server.js';
 
 function printHelp() {
   console.log(`
-SolPulse CLI - Solana Devnet Debugger, RPC Benchmarker & Priority Fee Estimator
+SolPulse CLI v1.1 - Solana RPC Benchmarker, Priority Fee Estimator, Tx Debugger & Dry-Run Simulator
 
 Usage:
   node src/cli.js health                          Benchmark Devnet, Testnet, and Mainnet-Beta RPCs
+  node src/cli.js bench-url <rpc-url>             Run 3-probe latency & jitter check on a custom RPC
   node src/cli.js fees [network] [usdc|global]    Estimate priority fee percentiles & SOL costs
-  node src/cli.js account <addr> [network]   Inspect SOL balance, SPL tokens & recent txs
-  node src/cli.js tx <sig> [network]         Decode transaction, CU usage, SOL deltas & logs
-  node src/cli.js latest-tx [network]        Fetch & decode a live recent transaction
-  node src/cli.js sandbox                    Run ephemeral Devnet sandbox check
-  node src/cli.js serve [port]               Start SolPulse web dashboard (default: 3456)
+  node src/cli.js simulate-demo [memo]            Run live Devnet simulateTransaction dry-run (0 SOL)
+  node src/cli.js account <addr> [network]        Inspect SOL balance, SPL tokens & recent txs
+  node src/cli.js tx <sig> [network]              Decode transaction, CU usage, SOL deltas & logs
+  node src/cli.js latest-tx [network]             Fetch & decode a live recent transaction
+  node src/cli.js sandbox                         Run ephemeral Devnet sandbox check
+  node src/cli.js serve [port]                    Start SolPulse web dashboard (default: 3456)
 `.trim());
 }
 
@@ -30,6 +34,7 @@ function formatTxReport(tx) {
   console.log(`Slot      : ${tx.slot ?? 'n/a'} | Time: ${tx.blockTimeIso ?? 'n/a'} | Version: ${tx.version}`);
   console.log(`Fee       : ${tx.feeLamports} lamports (${tx.feeSol} SOL)`);
   console.log(`Compute   : ${tx.computeUnitsConsumed ?? 'n/a'} CU | Inner IXs: ${tx.innerInstructionsCount}`);
+  console.log(`Solscan   : ${tx.solscanUrl}`);
   console.log(`RPC Lat.  : ${tx.latencyMs} ms`);
 
   console.log('\nInstructions:');
@@ -89,6 +94,18 @@ async function run() {
     return;
   }
 
+  if (command === 'bench-url') {
+    if (!arg1) {
+      throw new Error('Missing RPC URL. Usage: node src/cli.js bench-url <https://...>');
+    }
+    const res = await benchmarkCustomRpc(arg1, arg2 || 'Custom RPC');
+    console.log(`\n=== Custom RPC 3-Probe Benchmark (${res.label}) ===`);
+    console.log(`Endpoint : ${res.endpoint}`);
+    console.log(`Latency  : min=${res.minMs}ms | p50=${res.medianMs}ms | max=${res.maxMs}ms | jitter=${res.jitterMs}ms`);
+    console.log(`Slot     : ${res.slot} | Epoch: ${res.epoch ?? '-'} (${res.epochProgressPct ?? 0}%)`);
+    return;
+  }
+
   if (command === 'fees') {
     const network = arg1 || 'devnet';
     const fees = await estimatePriorityFees(network, arg2 || null);
@@ -97,7 +114,7 @@ async function run() {
     console.log(`Scope     : ${fees.feeScopeLabel}`);
     console.log(`Samples   : ${fees.nonZeroSampleCount} active non-zero / ${fees.sampleCount} recent slots (${fees.unit})`);
     console.log(
-      `Percentiles: min=${fees.min} | p25=${fees.p25} | p50=${fees.p50} | p75=${fees.p75} | p90=${fees.p90} | max=${fees.max} | naiveMean=${fees.naiveMean}`,
+      `Percentiles: min=${fees.min} | p25=${fees.p25} | p50=${fees.p50} | p75=${fees.p75} | p90=${fees.p90} | max=${fees.max} | naiveMean=${fees.naiveMean} (${fees.skewRatio}x skew)`,
     );
     console.table(
       fees.tiers.map((t) => ({
@@ -111,6 +128,20 @@ async function run() {
     return;
   }
 
+  if (command === 'simulate-demo') {
+    const sim = await buildAndSimulateDevnetDemo(arg1 || undefined);
+    console.log('\n=== Live Devnet Dry-Run Simulation (0 SOL Spent) ===');
+    console.log(`Status          : ${sim.status.toUpperCase()} (${sim.latencyMs} ms)`);
+    console.log(`Fee Payer Ref   : ${sim.feePayerUsed}`);
+    console.log(`Memo            : "${sim.memoText}"`);
+    console.log(`Compute Used    : ${sim.unitsConsumed.toLocaleString()} CU (Default budget: ${sim.defaultCuBudget.toLocaleString()} CU)`);
+    console.log(`Recommended CU  : ${sim.recommendedCuLimit.toLocaleString()} CU (Saves ${sim.cuSavingsPct}% CU reservation)`);
+    console.log(`Estimated Fee   : ${sim.feeLamports} lamports (${sim.feeSol} SOL)`);
+    console.log('\nRecommended @solana/web3.js Snippet:\n');
+    console.log(sim.snippet);
+    return;
+  }
+
   if (command === 'account') {
     if (!arg1) {
       throw new Error('Missing wallet address. Usage: node src/cli.js account <address> [devnet|mainnet]');
@@ -120,6 +151,7 @@ async function run() {
     console.log(`Address   : ${info.address}`);
     console.log(`Balance   : ${info.solBalance} SOL (${info.lamports} lamports)`);
     console.log(`Exists    : ${info.existsOnChain} | Owner: ${info.ownerLabel}`);
+    console.log(`Solscan   : ${info.solscanUrl}`);
     console.log(`Tokens    : ${info.tokenCount}`);
     for (const tok of info.tokens) {
       console.log(`  - [${tok.program}] Mint ${tok.mint}: ${tok.amount}`);
@@ -151,7 +183,7 @@ async function run() {
     console.log('\n=== Devnet Sandbox Test ===');
     console.log(`Ephemeral Address : ${result.ephemeralAddress}`);
     console.log(`Devnet Slot       : ${result.devnetSlot} (${result.rpcLatencyMs} ms)`);
-    console.log(`Airdrop Status    : ${result.airdrop.succeeded ? 'SUCCESS' : 'FALLBACK'} - ${result.airdrop.note}`);
+    console.log(`Airdrop Status    : ${result.airdrop.succeeded ? 'SUCCESS' : result.airdrop.status.toUpperCase()} - ${result.airdrop.note}`);
     if (result.sampleTransaction) {
       formatTxReport(result.sampleTransaction);
     }

@@ -3,13 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  benchmarkCustomRpc,
   benchmarkRpcs,
+  buildAndSimulateDevnetDemo,
   estimatePriorityFees,
   getLatestSampleTransaction,
   getSampleDiagnosticTransaction,
   inspectAccount,
   inspectTransaction,
   runDevnetSandboxTest,
+  SAMPLE_ANCHOR_IDL,
+  simulateBase64Transaction,
+  ValidationError,
 } from './solana-rpc.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -25,13 +30,41 @@ const MIME_TYPES = {
   '.png': 'image/png',
 };
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'",
+};
+
 function sendJson(res, statusCode, data) {
   const body = JSON.stringify(data, null, 2);
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
   res.end(body);
+}
+
+async function readJsonBody(req, maxBytes = 256_000) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      throw new ValidationError(`Request body exceeds ${maxBytes} bytes limit.`);
+    }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    throw new ValidationError('Invalid JSON request body.');
+  }
 }
 
 function readPublicSampleAddress() {
@@ -58,6 +91,7 @@ function serveStaticFile(reqPath, res, headOnly = false) {
   const content = fs.readFileSync(resolved);
 
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
     'Content-Type': contentType,
     'Content-Length': String(content.length),
     'Cache-Control': 'no-store',
@@ -76,7 +110,7 @@ export function createServer() {
         sendJson(res, 200, {
           ok: true,
           service: 'solpulse',
-          version: '1.0.0',
+          version: '1.1.0',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -97,6 +131,18 @@ export function createServer() {
         return;
       }
 
+      if (method === 'POST' && pathname === '/api/rpc-benchmark/custom') {
+        const body = await readJsonBody(req);
+        const data = await benchmarkCustomRpc(body.url, body.label, body.referenceSlot);
+        sendJson(res, 200, data);
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/sample-idl') {
+        sendJson(res, 200, SAMPLE_ANCHOR_IDL);
+        return;
+      }
+
       if (method === 'GET' && pathname === '/api/priority-fees') {
         const network = urlObj.searchParams.get('network') || 'devnet';
         const account = urlObj.searchParams.get('account');
@@ -113,10 +159,11 @@ export function createServer() {
         return;
       }
 
-      if (method === 'GET' && pathname.startsWith('/api/tx/')) {
+      if ((method === 'GET' || method === 'POST') && pathname.startsWith('/api/tx/')) {
         const signature = pathname.slice('/api/tx/'.length);
         const network = urlObj.searchParams.get('network') || 'devnet';
-        const data = await inspectTransaction(signature, network);
+        const body = method === 'POST' ? await readJsonBody(req) : {};
+        const data = await inspectTransaction(signature, network, body.idl || null);
         sendJson(res, 200, data);
         return;
       }
@@ -128,14 +175,38 @@ export function createServer() {
         return;
       }
 
-      if (method === 'GET' && pathname === '/api/demo-error-tx') {
-        sendJson(res, 200, getSampleDiagnosticTransaction());
+      if ((method === 'GET' || method === 'POST') && pathname === '/api/demo-error-tx') {
+        const body = method === 'POST' ? await readJsonBody(req) : {};
+        sendJson(res, 200, getSampleDiagnosticTransaction(body.idl || null));
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/simulate') {
+        const body = await readJsonBody(req);
+        const data = await simulateBase64Transaction(
+          body.base64Tx,
+          body.network || 'devnet',
+          body.idl || null,
+        );
+        sendJson(res, 200, data);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/simulate/devnet-demo') {
+        const body = await readJsonBody(req);
+        const data = await buildAndSimulateDevnetDemo(body.memoText, body.idl || null);
+        sendJson(res, 200, data);
         return;
       }
 
       if (method === 'POST' && pathname === '/api/devnet-sandbox') {
         const data = await runDevnetSandboxTest();
         sendJson(res, 200, data);
+        return;
+      }
+
+      if (pathname === '/favicon.ico') {
+        serveStaticFile('/favicon.svg', res, method === 'HEAD');
         return;
       }
 
@@ -176,8 +247,16 @@ const isMain =
 
 if (isMain) {
   const port = Number(process.env.PORT || 3456);
-  startServer(port).catch((err) => {
-    console.error('Failed to start SolPulse server:', err.message);
-    process.exit(1);
-  });
+  startServer(port)
+    .then((server) => {
+      const shutdown = () => {
+        server.close(() => process.exit(0));
+      };
+      process.on('SIGINT', shutdown);
+      process.on('SIGTERM', shutdown);
+    })
+    .catch((err) => {
+      console.error('Failed to start SolPulse server:', err.message);
+      process.exit(1);
+    });
 }
